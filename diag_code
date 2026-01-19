@@ -1,0 +1,133 @@
+// Motor pins (L298N)
+#define LMF 6
+#define LMB 7
+#define RMF 9
+#define RMB 8
+#define LMS 5
+#define RMS 10
+
+// Diagonal sensors
+#define FL A0
+#define FR A1
+#define BL A2
+#define BR A3
+
+int baseSpeed = 120;
+int turnSpeed = 110;
+
+int wallThresh = 350;
+
+float kp = 0.6;
+float kd = 1.2;
+
+int fl, fr, bl, br;
+float prevErr = 0;
+
+void motor(int left, int right) {
+  left = constrain(left, -255, 255);
+  right = constrain(right, -255, 255);
+
+  digitalWrite(LMF, left > 0);
+  digitalWrite(LMB, left < 0);
+  analogWrite(LMS, abs(left));
+
+  digitalWrite(RMF, right > 0);
+  digitalWrite(RMB, right < 0);
+  analogWrite(RMS, abs(right));
+}
+
+void stopMotors() {
+  motor(0, 0);
+}
+
+void readSensors() {
+  fl = analogRead(FL);
+  fr = analogRead(FR);
+  bl = analogRead(BL);
+  br = analogRead(BR);
+}
+
+bool frontWall() {
+  return (fl > wallThresh && fr > wallThresh);
+}
+
+bool leftWall() {
+  return (fl > wallThresh && bl > wallThresh);
+}
+
+bool rightWall() {
+  return (fr > wallThresh && br > wallThresh);
+}
+
+void moveForward() {
+  readSensors();
+
+  float err = (fl + bl) - (fr + br);
+  float dErr = err - prevErr;
+  prevErr = err;
+
+  float correction = kp * err + kd * dErr;
+
+  motor(baseSpeed - correction, baseSpeed + correction);
+}
+
+void moveOneCell() {
+  unsigned long start = millis();
+  while (millis() - start < 250) {
+    moveForward();
+  }
+  stopMotors();
+}
+
+void turnLeft() {
+  motor(-turnSpeed, turnSpeed);
+  delay(350);
+  stopMotors();
+}
+
+void turnRight() {
+  motor(turnSpeed, -turnSpeed);
+  delay(350);
+  stopMotors();
+}
+
+void turnBack() {
+  motor(turnSpeed, -turnSpeed);
+  delay(700);
+  stopMotors();
+}
+
+void mazeStep() {
+  readSensors();
+
+  if (!leftWall()) {
+    turnLeft();
+    moveOneCell();
+  }
+  else if (!frontWall()) {
+    moveOneCell();
+  }
+  else if (!rightWall()) {
+    turnRight();
+    moveOneCell();
+  }
+  else {
+    turnBack();
+    moveOneCell();
+  }
+}
+
+void setup() {
+  pinMode(LMF, OUTPUT);
+  pinMode(LMB, OUTPUT);
+  pinMode(RMF, OUTPUT);
+  pinMode(RMB, OUTPUT);
+  pinMode(LMS, OUTPUT);
+  pinMode(RMS, OUTPUT);
+
+  delay(1000);
+}
+
+void loop() {
+  mazeStep();
+}
